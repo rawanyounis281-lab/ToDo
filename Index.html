@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>قائمة المهام - ToDo</title>
+  <style>
+    :root{
+      --bg: #f5f7fb;
+      --card: #fff;
+      --accent: #4caf50;
+      --muted:#667085;
+      --danger:#f44336;
+    }
+    *{box-sizing:border-box}
+    body{
+      font-family: "Cairo", Arial, Helvetica, sans-serif;
+      background:var(--bg);
+      margin:0;
+      padding:24px;
+      direction: rtl;
+      color:#0f172a;
+      display:flex;
+      justify-content:center;
+    }
+    .app{
+      width:100%;
+      max-width:760px;
+    }
+    header{
+      text-align:center;
+      margin-bottom:18px;
+    }
+    header h1{
+      margin:0 0 6px;
+      font-size:24px;
+      letter-spacing:0.4px;
+    }
+    header p{margin:0;color:var(--muted)}
+    .card{
+      background:var(--card);
+      padding:18px;
+      border-radius:12px;
+      box-shadow:0 6px 18px rgba(12,20,30,0.06);
+      margin-bottom:14px;
+    }
+
+    /* input row */
+    .input-row{
+      display:flex;
+      gap:10px;
+      margin-bottom:12px;
+    }
+    .input-row input[type="text"]{
+      flex:1;
+      padding:12px 14px;
+      border-radius:8px;
+      border:1px solid #e6e9ee;
+      font-size:15px;
+    }
+    .input-row button{
+      padding:11px 16px;
+      border-radius:8px;
+      border:none;
+      background:var(--accent);
+      color:#fff;
+      font-weight:600;
+      cursor:pointer;
+    }
+    .input-row button:active{transform:translateY(1px)}
+
+    /* list */
+    .filters{
+      display:flex;
+      gap:8px;
+      margin-bottom:12px;
+      flex-wrap:wrap;
+    }
+    .filters button{
+      background:#f1f5f9;
+      border:1px solid transparent;
+      padding:8px 12px;
+      border-radius:8px;
+      cursor:pointer;
+    }
+    .filters button.active{
+      background:var(--accent);
+      color:#fff;
+      border-color:rgba(0,0,0,0.05);
+    }
+
+    ul.tasks{
+      list-style:none;
+      margin:0;
+      padding:0;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+    li.task{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      padding:12px;
+      border-radius:10px;
+      border:1px solid #eef2f6;
+    }
+    .task-left{
+      display:flex;
+      gap:12px;
+      align-items:center;
+      flex:1;
+    }
+    .task-left input[type="checkbox"]{
+      width:18px;height:18px;cursor:pointer;
+    }
+    .task-title{
+      font-size:15px;
+      word-break:break-word;
+    }
+    .task-title.done{
+      text-decoration:line-through;
+      color:var(--muted);
+    }
+    .task-actions{
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+    .task-actions button{
+      border:0;
+      background:transparent;
+      cursor:pointer;
+      padding:6px;
+      border-radius:6px;
+    }
+    .task-actions .del{color:var(--danger)}
+    .task-actions .edit{color:#0ea5a3}
+
+    .empty{
+      text-align:center;
+      color:var(--muted);
+      padding:18px 0;
+    }
+
+    footer.info{
+      text-align:center;
+      margin-top:12px;
+      color:var(--muted);
+      font-size:13px;
+    }
+
+    /* responsive */
+    @media (max-width:520px){
+      .input-row{flex-direction:column}
+      .input-row button{width:100%}
+      .task-actions{gap:6px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>قائمة المهام — ToDo</h1>
+      <p>ضيفي مهامك، علمي عليها كمنتهية، أو عدليها — الحاجات هتفضّل محفوظة عندك</p>
+    </header>
+
+    <div class="card">
+      <div class="input-row" role="search">
+        <input id="taskInput" type="text" placeholder="اكتبي المهمة واضغطي إضافة أو Enter" aria-label="أدخل مهمة جديدة">
+        <button id="addBtn">إضافة</button>
+      </div>
+
+      <div class="filters" role="tablist">
+        <button data-filter="all" class="active">الكل</button>
+        <button data-filter="active">النشطة</button>
+        <button data-filter="completed">المكتملة</button>
+        <button id="clearCompleted" title="مسح المكتملات">مسح المكتملات</button>
+      </div>
+
+      <ul id="tasksList" class="tasks" aria-live="polite"></ul>
+
+      <div id="emptyMsg" class="empty" hidden>مافيش مهام دلوقتي — ضيفي أول مهمة ✨</div>
+    </div>
+
+    <footer class="info">محفوظ محلياً على جهازك — يمكنك تعديل، حذف أو مشاركة الملف مع العملاء.</footer>
+  </div>
+
+  <script>
+    // عناصر
+    const taskInput = document.getElementById('taskInput');
+    const addBtn = document.getElementById('addBtn');
+    const tasksList = document.getElementById('tasksList');
+    const emptyMsg = document.getElementById('emptyMsg');
+    const filters = document.querySelectorAll('.filters button[data-filter]');
+    const clearCompletedBtn = document.getElementById('clearCompleted');
+
+    // مفتاح التخزين
+    const STORAGE_KEY = 'rawan_todo_tasks_v1';
+
+    // تحميل المهام من localStorage
+    let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+
+    // دوال
+    function saveTasks(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    }
+
+    function render(filter = 'all'){
+      tasksList.innerHTML = '';
+      const visible = tasks.filter(t => {
+        if(filter === 'active') return !t.done;
+        if(filter === 'completed') return t.done;
+        return true;
+      });
+
+      if(visible.length === 0){
+        emptyMsg.hidden = false;
+      } else {
+        emptyMsg.hidden = true;
+      }
+
+      visible.forEach(task => {
+        const li = document.createElement('li');
+        li.className = 'task';
+        li.dataset.id = task.id;
+
+        li.innerHTML = `
+          <div class="task-left">
+            <input type="checkbox" ${task.done ? 'checked' : ''} aria-label="علم كمكتمل">
+            <div class="task-title ${task.done ? 'done' : ''}">${escapeHtml(task.text)}</div>
+          </div>
+          <div class="task-actions">
+            <button class="edit" title="تعديل">✏️</button>
+            <button class="del" title="حذف">🗑️</button>
+          </div>
+        `;
+
+        // checkbox
+        const checkbox = li.querySelector('input[type="checkbox"]');
+        checkbox.addEventListener('change', () => {
+          toggleDone(task.id);
+        });
+
+        // delete
+        li.querySelector('.del').addEventListener('click', () => {
+          deleteTask(task.id);
+        });
+
+        // edit
+        li.querySelector('.edit').addEventListener('click', () => {
+          editTask(task.id);
+        });
+
+        tasksList.appendChild(li);
+      });
+    }
+
+    // إضافة مهمة
+    function addTask(text){
+      const trimmed = text.trim();
+      if(!trimmed) return;
+      const newTask = {
+        id: Date.now().toString(),
+        text: trimmed,
+        done: false
+      };
+      tasks.unshift(newTask); // أحدث يظهر فوق
+      saveTasks();
+      render(currentFilter);
+      taskInput.value = '';
+      taskInput.focus();
+    }
+
+    // حذف
+    function deleteTask(id){
+      tasks = tasks.filter(t => t.id !== id);
+      saveTasks();
+      render(currentFilter);
+    }
+
+    // تعليم كمكتملة / إلغاء
+    function toggleDone(id){
+      tasks = tasks.map(t => t.id === id ? {...t, done: !t.done} : t);
+      saveTasks();
+      render(currentFilter);
+    }
+
+    // مسح المكتملات
+    function clearCompleted(){
+      tasks = tasks.filter(t => !t.done);
+      saveTasks();
+      render(currentFilter);
+    }
+
+    // تعديل مهمة
+    function editTask(id){
+      const task = tasks.find(t => t.id === id);
+      if(!task) return;
+      const newText = prompt('عدلي نص المهمة:', task.text);
+      if(newText === null) return; // إلغاء
+      const trimmed = newText.trim();
+      if(!trimmed) return alert('النص لا يمكن أن يكون فارغ.');
+      tasks = tasks.map(t => t.id === id ? {...t, text: trimmed} : t);
+      saveTasks();
+      render(currentFilter);
+    }
+
+    // حماية من XSS بسيطة
+    function escapeHtml(str){
+      return str.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    }
+
+    // فلتر
+    let currentFilter = 'all';
+    filters.forEach(btn => {
+      btn.addEventListener('click', () => {
+        filters.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        render(currentFilter);
+      });
+    });
+
+    clearCompletedBtn.addEventListener('click', () => {
+      if(confirm('مسح كل المهام المكتملة؟')) clearCompleted();
+    });
+
+    // أحداث
+    addBtn.addEventListener('click', () => addTask(taskInput.value));
+    taskInput.addEventListener('keydown', e => {
+      if(e.key === 'Enter') addTask(taskInput.value);
+    });
+
+    // رندر أولي
+    render();
+
+    // جاهز - لو حابة تمسحي كل المهام وتبدأي جديد:
+    // localStorage.removeItem(STORAGE_KEY);
+  </script>
+</body>
+</html>
